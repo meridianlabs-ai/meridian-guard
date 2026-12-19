@@ -21,6 +21,7 @@ the model and the agent at all four stages. See `src/meridian_guard/__init__.py`
 | `deploy/envoy/` | Envoy in front of the model providers, with the sidecar. Clients send their own provider keys. |
 | `deploy/litellm/` | LiteLLM in front of the model providers, with the sidecar, which LiteLLM's guardrail calls. LiteLLM holds the provider keys. |
 | `deploy/check.sh` | An end-to-end check of a running project, through its proxy. |
+| `ci/` | CI's stand-in for the model providers (`provider.py`), the overrides that put it behind each project (`compose.*.yaml`), the certificates it serves with (`certs.sh`), and the tests that talk to a project through its proxy (`test_proxy.py`). |
 
 ## Working on the rule
 
@@ -62,6 +63,34 @@ Both projects listen on `127.0.0.1` only. A server merges an override of its
 own over `compose.yaml` (where it listens, restarts, and for LiteLLM its keys
 and its `litellm.yaml`).
 
+## Checking replies: the stand-in provider
+
+`deploy/check.sh` can't check what the sentinel does with the model's replies:
+with no provider key, a request that gets past the sentinel gets an error from
+the provider, never a reply for the sentinel to judge. So CI also runs each project in front of a stand-in for Anthropic's
+and OpenAI's APIs (`ci/provider.py`). It answers with the replies a test asks
+for: plain text, a reply holding a key, tool calls the rule lets through,
+changes or rejects, and a provider's error. Then `ci/test_proxy.py` talks to the
+proxy through the providers' own SDKs, in each API the proxies serve
+(Anthropic's Messages, OpenAI's Chat Completions and Responses), streamed and
+not, and checks what a client gets back, retries included.
+
+The stand-in answers to `api.anthropic.com` and `api.openai.com` on the
+project's network, with a certificate from a CA made for the run, which the
+proxy is told to trust instead of its usual CAs. So each project runs with
+its own configuration (`envoy.yaml`, `litellm.yaml`), unchanged.
+
+```sh
+ci/certs.sh
+cd deploy/envoy && docker compose -f compose.yaml -f ../../ci/compose.envoy.yaml up -d --build --wait && cd ../..
+MERIDIAN_GUARD_PROJECT=envoy uv run --locked --project sidecar pytest ci
+```
+
+The same with `litellm`. A test marked as an expected failure (`xfail`) is a
+known fault of the inspect_sentinel the sidecar runs, with a link to its fix.
+It's strict: once the fault is fixed, the test passes and CI fails until the
+mark is taken out.
+
 ## Moving to a newer inspect_sentinel
 
 These move together:
@@ -74,10 +103,12 @@ These move together:
 3. `deploy/litellm/compose.yaml`: the LiteLLM guardrail's commit, the
    matching release's tag.
 4. `deploy/*/sentinel.yaml`: any settings the release renames.
+5. `ci/test_proxy.py`: the expected failures the release fixes, which CI
+   points out.
 
 Dependabot keeps the rest of `sidecar/uv.lock` moving. The images
-(`sidecar/Dockerfile`, `deploy/*/compose.yaml`) are pinned by digest and
-moved by hand.
+(`sidecar/Dockerfile`, `deploy/*/compose.yaml`, `ci/compose.*.yaml`) are
+pinned by digest and moved by hand.
 
 ## License
 
