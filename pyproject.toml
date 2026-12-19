@@ -30,7 +30,7 @@ select = ["E4", "E7", "E9", "F", "I", "B", "UP"]
 testpaths = ["tests"]
 
 [tool.pyright]
-include = ["src", "tests"]
+include = ["src", "tests", "ci"]
 # the sidecar's environment: the versions that run (sidecar/uv.lock)
 venvPath = "sidecar"
 venv = ".venv"

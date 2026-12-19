@@ -1,0 +1,35 @@
+# CI's changes to deploy/litellm/compose.yaml: the stand-in provider
+# (ci/provider.py) in place of Anthropic's and OpenAI's APIs. Merged over it:
+#   docker compose -f deploy/litellm/compose.yaml -f ci/compose.litellm.yaml up
+# LiteLLM's litellm.yaml is unchanged. The stand-in answers to api.anthropic.com
+# and api.openai.com on the project's network, with a certificate for both
+# names from a CA made for the run (ci/certs.sh), and LiteLLM trusts that CA alone.
+services:
+  provider:
+    # the sidecar's own Python (sidecar/Dockerfile), moved with it
+    image: python:3.13.18-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90
+    command: ["python", "/provider/provider.py", "/certs/provider.crt", "/certs/provider.key"]
+    volumes:
+      - ../../ci/provider.py:/provider/provider.py:ro
+      - ../../ci/.certs:/certs:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import ssl, urllib.request; urllib.request.urlopen('https://127.0.0.1/', context=ssl._create_unverified_context())"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+    networks:
+      default:
+        aliases: [api.anthropic.com, api.openai.com]
+
+  litellm:
+    depends_on:
+      provider:
+        condition: service_healthy
+    environment:
+      # stand-ins for the provider keys, which the stand-in provider doesn't check
+      ANTHROPIC_API_KEY: not-a-real-key
+      OPENAI_API_KEY: not-a-real-key
+      # what LiteLLM checks a provider's certificate against: the run's CA alone
+      SSL_CERT_FILE: /certs/ca.crt
+    volumes:
+      - ../../ci/.certs:/certs:ro
