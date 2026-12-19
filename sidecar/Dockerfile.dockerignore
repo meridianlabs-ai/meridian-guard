@@ -1,0 +1,7 @@
+# only what the build copies; local environments stay out
+*
+!pyproject.toml
+!src
+!sidecar/pyproject.toml
+!sidecar/uv.lock
+**/__pycache__

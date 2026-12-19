@@ -1,0 +1,46 @@
+version: 2
+updates:
+  # Actions are pinned to commit SHAs. Dependabot bumps a `<sha> # vX.Y.Z` pin
+  # to the new release's SHA and rewrites the tag comment to match. The
+  # cooldown gives a compromised release time to be caught before it is
+  # proposed; security updates skip it.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+
+  # Bumps sidecar/uv.lock, which is what the sidecar image installs, so every
+  # bump is a change to what the proxies run once a server moves to it.
+  # inspect-sentinel is pinned to one release in sidecar/pyproject.toml and
+  # moves only by hand (with deploy/envoy/envoy.yaml and LiteLLM's guardrail).
+  # The cooldown matches `exclude-newer` there; Inspect's packages and the
+  # provider SDKs, which have 6 hours there, are left to uv.
+  - package-ecosystem: "uv"
+    versioning-strategy: "lockfile-only"
+    directory: "/sidecar"
+    # Without `allow`, only direct dependencies get version updates, and the
+    # transitive packages in uv.lock never would.
+    allow:
+      - dependency-type: "all"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+      exclude:
+        - "anthropic"
+        - "inspect-ai"
+        - "inspect-scout"
+        - "openai"
+    groups:
+      python-packages:
+        patterns:
+          - "*"
+
+# The images (sidecar/Dockerfile, deploy/*/compose.yaml) are pinned by digest
+# and moved by hand.

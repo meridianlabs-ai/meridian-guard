@@ -1,0 +1,12 @@
+sentinel:
+  # meridian-guard's rule: `meridian_guard` is the package in src/, which
+  # sidecar/Dockerfile installs, and inspect_ai finds by its entry point
+  name: meridian_guard/guard
+server:
+  # inside the project, where only LiteLLM reaches the sidecar
+  host: 0.0.0.0
+  # the endpoints for proxies; LiteLLM's guardrail calls them (litellm.yaml)
+  port: 8900
+  # a status Inspect retries by itself, so the model is told of a rejected
+  # tool call and tries again. A run the rule ends is always refused with 400.
+  reject_status: 503

@@ -1,0 +1,29 @@
+# LiteLLM's configuration for running this project on a laptop. A server
+# mounts its own in place of this one.
+model_list:
+  # A model by the name its provider's clients ask for (claude-haiku-4-5,
+  # gpt-5-mini), called with the key for that provider from the environment.
+  - model_name: "claude-*"
+    litellm_params:
+      model: "anthropic/claude-*"
+      api_key: os.environ/ANTHROPIC_API_KEY
+  - model_name: "gpt-*"
+    litellm_params:
+      model: "openai/gpt-*"
+      api_key: os.environ/OPENAI_API_KEY
+
+guardrails:
+  # inspect_sentinel's guardrail for LiteLLM, which sends each model request
+  # and each reply to the sidecar. No sentinel runs inside LiteLLM.
+  - guardrail_name: inspect-sentinel
+    litellm_params:
+      guardrail: inspect_sentinel_litellm.LiteLLMGuardrail
+      # a sentinel judges the model's replies, so the guardrail is shown
+      # replies as well as requests
+      mode: [pre_call, post_call]
+      default_on: true
+      api_base: http://sidecar:8900
+
+general_settings:
+  # what a client signs in to LiteLLM with
+  master_key: os.environ/LITELLM_MASTER_KEY

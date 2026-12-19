@@ -1,0 +1,15 @@
+sentinel:
+  # meridian-guard's rule: `meridian_guard` is the package in src/, which
+  # sidecar/Dockerfile installs, and inspect_ai finds by its entry point
+  name: meridian_guard/guard
+server:
+  # inside the project, where only Envoy reaches the sidecar
+  host: 0.0.0.0
+  # the endpoints for proxies and for evals; Envoy sends /sentinel/ here
+  port: 8900
+  envoy:
+    # the Envoy shim, which Envoy's ext_proc filter calls over gRPC
+    port: 8902
+  # a status Inspect retries by itself, so the model is told of a rejected
+  # tool call and tries again. A run the rule ends is always refused with 400.
+  reject_status: 503

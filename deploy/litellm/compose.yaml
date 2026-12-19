@@ -1,0 +1,71 @@
+# meridian-guard behind LiteLLM: LiteLLM in front of the model providers, and
+# the sidecar deciding for it, which LiteLLM's guardrail calls for each request
+# and reply. LiteLLM holds the provider keys; clients sign in to LiteLLM.
+# inspect_sentinel's examples/secrets_guard_litellm at
+# 3671569aae194f375791468242cc62c1e87ed0b3, with this repository's sidecar and
+# LiteLLM built from LiteLLM's own image (below). Runs as it is on a laptop; a
+# server merges its own override over it (ports, restarts, its keys and its
+# litellm.yaml).
+name: meridian-guard-litellm
+services:
+  litellm:
+    # LiteLLM's own image, at 1.105.0 (the version the example locks), with
+    # inspect_sentinel's guardrail for LiteLLM added, in place of the example's
+    # image. The example installs LiteLLM into plain Python, without Prisma
+    # (LiteLLM's database client, generated when LiteLLM's image is built), so
+    # it can't start with a database: "No module named 'prisma'". The guardrail
+    # is the commit the example's uv.lock pins (inspect_sentinel's 0.3.1 tag),
+    # installed without its dependencies, which LiteLLM's image already has. It
+    # moves with the sidecar's inspect_sentinel (sidecar/pyproject.toml).
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM python:3.13.18-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90 AS guardrail
+        RUN apt-get update \
+         && apt-get install -y --no-install-recommends git \
+         && rm -rf /var/lib/apt/lists/*
+        RUN pip install --no-cache-dir --no-deps --target /guardrail \
+            "inspect-sentinel-litellm @ git+https://github.com/meridianlabs-ai/inspect_sentinel@4a119e6a889be566f04e33c1ab2b4e1213afae35#subdirectory=src/proxies/litellm"
+
+        FROM ghcr.io/berriai/litellm:v1.105.0@sha256:60947db020b57e204823d3fbc8bb295c85be890d7c9adcc77fb4f5fc2fe410b2
+        COPY --from=guardrail /guardrail/ /app/.venv/lib/python3.13/site-packages/
+    # LiteLLM's image runs `litellm` with these
+    command: ["--host", "0.0.0.0", "--port", "4000", "--config", "/config/litellm.yaml"]
+    depends_on:
+      sidecar:
+        condition: service_healthy
+    environment:
+      # What a client signs in to LiteLLM with. The default is a stand-in for
+      # a project that only your own machine can reach.
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-sk-meridian-guard}
+      # the provider keys stay here; neither the sidecar nor a client is
+      # given them
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4000/health/liveliness')"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    volumes:
+      # the models the project serves, and the guardrail's settings
+      - ./litellm.yaml:/config/litellm.yaml:ro
+    ports:
+      - 127.0.0.1:4000:4000
+
+  sidecar:
+    build:
+      # the repository's root: the image installs the rule from src/
+      context: ../..
+      dockerfile: sidecar/Dockerfile
+    command:
+      - --sentinel
+      - /sentinel/sentinel.yaml
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8900/health')"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+    volumes:
+      - ./sentinel.yaml:/sentinel/sentinel.yaml:ro
+    # no port is published: only LiteLLM reaches the sidecar, inside the project
