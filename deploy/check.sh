@@ -15,7 +15,7 @@ case "${1:-}" in
   *) echo "usage: $0 envoy|litellm" >&2; exit 2 ;;
 esac
 
-ENDED="A sentinel ended this run before the model was called."
+ENDED="A sentinel ended this session before the model was called."
 
 ask() {
   # one Anthropic Messages request through the proxy; prints its status, then

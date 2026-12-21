@@ -16,7 +16,7 @@ name = "meridian-guard-sidecar"
 version = "0"
 requires-python = ">=3.13"
 dependencies = [
-    "inspect-sentinel[anthropic,envoy,openai]==0.3.1",
+    "inspect-sentinel[anthropic,envoy,openai]==0.5.1",
     "meridian-guard",
 ]
 

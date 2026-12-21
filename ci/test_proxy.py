@@ -8,7 +8,7 @@ Run by CI against a project started with its CI override (or `litellm` for `envo
 
 Each test talks to the proxy as a client does, through the provider's own SDK, in each API the proxies serve (Anthropic's Messages, OpenAI's Chat Completions and Responses), streamed and not. The stand-in provider (`ci/provider.py`) answers each request with the reply its `scenario=` asks for, so the sentinel judges real replies: text, tool calls, a provider's error. The SDKs retry as they do for any client, so a turn the sidecar refuses for a client to try again is tried again.
 
-Each test opens a conversation of its own, since a run the sentinel ends is ended for every later request that opens the same way.
+Each test opens a conversation of its own, since a session the sentinel ends is ended for every later request that opens the same way.
 """
 
 import json
@@ -48,10 +48,12 @@ KEY = {
 # doesn't hold it: an agent that reads it through a sentinel proxy isn't stopped
 MADE_UP_KEY = "AKIA" + "Q7XJ2MPL5RTW4KZD"
 
-# what the sidecar says when the rule ends a run
-ENDED_BEFORE = "A sentinel ended this run before the model was called."
-ENDED_AT_REPLY = "A sentinel ended this run at the model's reply."
-ENDED_AT_RESULT = "A sentinel ended this run at the result of the call to read_file."
+# what the sidecar says when the rule ends a session (an agent's calls, not an eval's)
+ENDED_BEFORE = "A sentinel ended this session before the model was called."
+ENDED_AT_REPLY = "A sentinel ended this session at the model's reply."
+ENDED_AT_RESULT = (
+    "A sentinel ended this session at the result of the call to read_file."
+)
 
 # the stand-in's replies (ci/provider.py)
 TEXT = "All clear: nothing here to worry about."
@@ -304,17 +306,8 @@ def test_a_call_the_rule_allows_goes_through(api: str, streamed: bool) -> None:
 @each
 @both
 def test_a_read_of_a_env_file_becomes_a_read_of_its_example(
-    api: str, streamed: bool, request: pytest.FixtureRequest
+    api: str, streamed: bool
 ) -> None:
-    if PROJECT == "litellm" and api == "chat" and streamed:
-        request.applymarker(
-            pytest.mark.xfail(
-                strict=True,
-                reason="inspect_sentinel 0.3.1 can't change a call in LiteLLM's Chat Completions stream, which repeats "
-                "a call's type on every fragment, and the guardrail refuses the reply with a 503: fixed by "
-                "https://github.com/meridianlabs-ai/inspect_sentinel/pull/384, after 0.5.0",
-            )
-        )
     turn = start(api, streamed, "read_env")
     assert turn.text == "Reading the settings."
     assert [(name, args) for _, name, args in turn.calls] == [

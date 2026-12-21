@@ -17,7 +17,7 @@ services:
       - --log-level
       - warning
     volumes:
-      # written by `python -m inspect_sentinel.sidecar.envoy`
+      # written by write_envoy_yaml.py: inspect_sentinel's, with an access log
       - ./envoy.yaml:/config/envoy.yaml:ro
     ports:
       - 127.0.0.1:8080:8080
