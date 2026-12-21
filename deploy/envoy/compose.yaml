@@ -1,7 +1,8 @@
 # meridian-guard behind Envoy: Envoy in front of the model providers, and the
 # sidecar deciding for it. Envoy holds no provider key: each client sends its
-# own, and Envoy passes it on. inspect_sentinel's examples/secrets_guard_envoy
-# at 3671569aae194f375791468242cc62c1e87ed0b3, with this repository's sidecar.
+# own, and Envoy passes it on. Started as inspect_sentinel's
+# examples/secrets_guard_envoy, with this repository's sidecar; envoy.yaml is
+# now written by write_envoy_yaml.py.
 # Runs as it is on a laptop; a server merges its own override over it (ports,
 # restarts).
 name: meridian-guard-envoy

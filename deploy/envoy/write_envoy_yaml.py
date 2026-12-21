@@ -42,7 +42,8 @@ HEADER = """\
 # One line of JSON for each request. `exchange` is the id the sentinel's record
 # log gives the same call; Envoy has it only for a request the sentinel was
 # asked about. `session` is the session id Claude Code sends with each request.
-# No header that carries a credential is written.
+# No header that carries a credential is written, and `path` leaves out the
+# query string, where a client could put one.
 ACCESS_LOG: list[dict[str, Any]] = [
     {
         "name": "envoy.access_loggers.stdout",
@@ -56,7 +57,7 @@ ACCESS_LOG: list[dict[str, Any]] = [
                     "request_id": "%REQ(X-REQUEST-ID)%",
                     "client": "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%",
                     "method": "%REQ(:METHOD)%",
-                    "path": "%REQ(:PATH)%",
+                    "path": "%PATH(NQ)%",
                     "user_agent": "%REQ(USER-AGENT)%",
                     "status": "%RESPONSE_CODE%",
                     "flags": "%RESPONSE_FLAGS%",

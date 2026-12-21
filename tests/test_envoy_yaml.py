@@ -34,6 +34,8 @@ def test_the_access_log_has_the_exchange_and_no_credential() -> None:
     (log,) = settings["access_log"]
     fields = log["typed_config"]["log_format"]["json_format"]
     assert fields["exchange"] == "%DYNAMIC_METADATA(inspect_sentinel:exchange)%"
+    # a client could put a key in the query string
+    assert fields["path"] == "%PATH(NQ)%"
     written = " ".join(fields.values()).lower()
     for header in ("authorization", "x-api-key", "cookie"):
         assert header not in written

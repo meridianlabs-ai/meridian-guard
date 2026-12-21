@@ -1,11 +1,10 @@
 # meridian-guard behind LiteLLM: LiteLLM in front of the model providers, and
 # the sidecar deciding for it, which LiteLLM's guardrail calls for each request
 # and reply. LiteLLM holds the provider keys; clients sign in to LiteLLM.
-# inspect_sentinel's examples/secrets_guard_litellm at
-# 3671569aae194f375791468242cc62c1e87ed0b3, with this repository's sidecar and
-# LiteLLM built from LiteLLM's own image (below). Runs as it is on a laptop; a
-# server merges its own override over it (ports, restarts, its keys and its
-# litellm.yaml).
+# Started as inspect_sentinel's examples/secrets_guard_litellm, with this
+# repository's sidecar and LiteLLM built from LiteLLM's own image (below).
+# Runs as it is on a laptop; a server merges its own override over it (ports,
+# restarts, its keys and its litellm.yaml).
 name: meridian-guard-litellm
 services:
   litellm:

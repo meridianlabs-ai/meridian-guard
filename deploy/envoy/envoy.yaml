@@ -36,7 +36,7 @@ static_resources:
                   request_id: '%REQ(X-REQUEST-ID)%'
                   client: '%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%'
                   method: '%REQ(:METHOD)%'
-                  path: '%REQ(:PATH)%'
+                  path: '%PATH(NQ)%'
                   user_agent: '%REQ(USER-AGENT)%'
                   status: '%RESPONSE_CODE%'
                   flags: '%RESPONSE_FLAGS%'
