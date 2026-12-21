@@ -18,7 +18,7 @@ the model and the agent at all four stages. See `src/meridian_guard/__init__.py`
 | `src/meridian_guard/` | The rule. Its protocol is `meridian_guard/guard`, found through the package's `inspect_ai` entry point (`pyproject.toml`). |
 | `tests/` | The rule's tests. |
 | `sidecar/` | The sidecar image: `pyproject.toml` and `uv.lock` (inspect_sentinel at one release, everything locked by hash; the rule's test tools in a dev group the image leaves out) and `Dockerfile`, built from the repository's root. One image for both proxies. |
-| `deploy/envoy/` | Envoy in front of the model providers, with the sidecar. Clients send their own provider keys. |
+| `deploy/envoy/` | Envoy in front of the model providers, with the sidecar. Clients send their own provider keys. `envoy.yaml` is written by `write_envoy_yaml.py` there. |
 | `deploy/litellm/` | LiteLLM in front of the model providers, with the sidecar, which LiteLLM's guardrail calls. LiteLLM holds the provider keys. |
 | `deploy/check.sh` | An end-to-end check of a running project, through its proxy. |
 | `ci/` | CI's stand-in for the model providers (`provider.py`), the overrides that put it behind each project (`compose.*.yaml`), the certificates it serves with (`certs.sh`), and the tests that talk to a project through its proxy (`test_proxy.py`). |
@@ -63,6 +63,28 @@ Both projects listen on `127.0.0.1` only. A server merges an override of its
 own over `compose.yaml` (where it listens, restarts, and for LiteLLM its keys
 and its `litellm.yaml`).
 
+## What the projects log
+
+Each container writes to its own output, which a server ships to its log
+system:
+
+- **The sidecar:** the record log on standard output (`record_log: stdout` in
+  `sentinel.yaml`): a line of JSON for each check the sentinel makes, each
+  decision, and how each call ended, with the call's `exchange` id
+  (inspect_sentinel's `docs/logging.qmd` describes the entries). Its own
+  logging, uvicorn's access log among it, goes to standard error.
+- **Envoy:** an access log on standard output, a line of JSON for each
+  request, with the same `exchange` id for a request the sentinel was asked
+  about. Its own logging, warnings only, goes to standard error.
+- **LiteLLM:** its own logging. The guardrail puts the `exchange` id of each
+  call it judges in LiteLLM's spend logs, as
+  `spend_logs_metadata.inspect_sentinel_id`, where LiteLLM has a database.
+
+None of them holds the requests or the replies. The record log holds the
+rule's explanations, which name the kind of credential found and where, never
+the credential itself (`src/meridian_guard/__init__.py`): keep it that way as
+the rule grows.
+
 ## Checking replies: the stand-in provider
 
 `deploy/check.sh` can't check what the sentinel does with the model's replies:
@@ -98,8 +120,10 @@ These move together:
 1. `sidecar/pyproject.toml`: the `inspect-sentinel` version, then `uv lock` in
    `sidecar/`.
 2. `deploy/envoy/envoy.yaml`: written again with
-   `uv run --project sidecar python -m inspect_sentinel.sidecar.envoy --sidecar-host sidecar`
-   (keep the comment at its top), never edited by hand.
+   `uv run --locked --project sidecar python deploy/envoy/write_envoy_yaml.py`,
+   never edited by hand. It's what inspect_sentinel's own
+   `python -m inspect_sentinel.sidecar.envoy` writes, with an access log added;
+   `tests/test_envoy_yaml.py` fails until it's written again.
 3. `deploy/litellm/compose.yaml`: the LiteLLM guardrail's commit, the
    matching release's tag.
 4. `deploy/*/sentinel.yaml`: any settings the release renames.

@@ -11,5 +11,16 @@ server:
     # the Envoy shim, which Envoy's ext_proc filter calls over gRPC
     port: 8902
   # a status Inspect retries by itself, so the model is told of a rejected
-  # tool call and tries again. A run the rule ends is always refused with 400.
+  # tool call and tries again. A session the rule ends is always refused
+  # with 400.
   reject_status: 503
+  # The record log: a line of JSON on standard output for each check the
+  # sentinel makes and each decision, which goes wherever the container's
+  # other output goes (on a server, its log system). The sidecar's own logging
+  # goes to standard error.
+  record_log: stdout
+  # An entry that can't be written is skipped, and the gap in the entries'
+  # numbers shows it; calls go on. fail_closed would refuse every call from
+  # then until the sidecar restarted, and nothing here restarts it: Docker
+  # doesn't restart a container whose health check fails.
+  record_log_fallback: fail_open

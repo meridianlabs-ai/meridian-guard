@@ -1,11 +1,10 @@
 # meridian-guard behind LiteLLM: LiteLLM in front of the model providers, and
 # the sidecar deciding for it, which LiteLLM's guardrail calls for each request
 # and reply. LiteLLM holds the provider keys; clients sign in to LiteLLM.
-# inspect_sentinel's examples/secrets_guard_litellm at
-# 3671569aae194f375791468242cc62c1e87ed0b3, with this repository's sidecar and
-# LiteLLM built from LiteLLM's own image (below). Runs as it is on a laptop; a
-# server merges its own override over it (ports, restarts, its keys and its
-# litellm.yaml).
+# Started as inspect_sentinel's examples/secrets_guard_litellm, with this
+# repository's sidecar and LiteLLM built from LiteLLM's own image (below).
+# Runs as it is on a laptop; a server merges its own override over it (ports,
+# restarts, its keys and its litellm.yaml).
 name: meridian-guard-litellm
 services:
   litellm:
@@ -14,9 +13,10 @@ services:
     # image. The example installs LiteLLM into plain Python, without Prisma
     # (LiteLLM's database client, generated when LiteLLM's image is built), so
     # it can't start with a database: "No module named 'prisma'". The guardrail
-    # is the commit the example's uv.lock pins (inspect_sentinel's 0.3.1 tag),
-    # installed without its dependencies, which LiteLLM's image already has. It
-    # moves with the sidecar's inspect_sentinel (sidecar/pyproject.toml).
+    # is inspect_sentinel's 0.5.1 tag, the sidecar's release
+    # (sidecar/pyproject.toml), and moves with it. It's installed without its
+    # dependencies, which LiteLLM's image already has: LiteLLM 1.105.0 or later
+    # (which 0.5.1 needs), aiohttp, fastapi and pydantic.
     build:
       context: .
       dockerfile_inline: |
@@ -25,7 +25,7 @@ services:
          && apt-get install -y --no-install-recommends git \
          && rm -rf /var/lib/apt/lists/*
         RUN pip install --no-cache-dir --no-deps --target /guardrail \
-            "inspect-sentinel-litellm @ git+https://github.com/meridianlabs-ai/inspect_sentinel@4a119e6a889be566f04e33c1ab2b4e1213afae35#subdirectory=src/proxies/litellm"
+            "inspect-sentinel-litellm @ git+https://github.com/meridianlabs-ai/inspect_sentinel@a62190caa28afb1a82c0d793e9a00da5a7c960d6#subdirectory=src/proxies/litellm"
 
         FROM ghcr.io/berriai/litellm:v1.105.0@sha256:60947db020b57e204823d3fbc8bb295c85be890d7c9adcc77fb4f5fc2fe410b2
         COPY --from=guardrail /guardrail/ /app/.venv/lib/python3.13/site-packages/
