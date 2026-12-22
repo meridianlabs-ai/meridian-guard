@@ -8,15 +8,20 @@
 # starts only when sentinel.yaml gives it a port), so grpcio and protobuf, which
 # the `envoy` extra adds, sit unused there.
 #
-# To move to a newer inspect_sentinel, change its version below, run `uv lock`
-# in this folder, and commit uv.lock. deploy/envoy/envoy.yaml and the LiteLLM
-# guardrail (deploy/litellm/compose.yaml) move with it.
+# inspect_sentinel is installed from its repository at one commit
+# ([tool.uv.sources] below), not from a release: the commit has the server's
+# health UI, which no release has yet. To move to another commit, change `rev`
+# there, run `uv lock` in this folder, and commit uv.lock.
+# deploy/envoy/envoy.yaml and the LiteLLM guardrail
+# (deploy/litellm/compose.yaml) move with it. Once a release has what the
+# proxies need, go back to one: `inspect-sentinel[...]==<version>` below, and
+# no source.
 [project]
 name = "meridian-guard-sidecar"
 version = "0"
 requires-python = ">=3.13"
 dependencies = [
-    "inspect-sentinel[anthropic,envoy,openai]==0.5.1",
+    "inspect-sentinel[anthropic,envoy,openai]",
     "meridian-guard",
 ]
 
@@ -36,9 +41,13 @@ anthropic = "6 hours"
 inspect-ai = "6 hours"
 inspect-scout = "6 hours"
 openai = "6 hours"
-# Pinned to one release above, so a cooldown can't pick another.
+# Pinned to one commit below, so a cooldown can't pick another.
 inspect-sentinel = false
 
-# the rule, from this repository's root
 [tool.uv.sources]
+# main after https://github.com/meridianlabs-ai/inspect_sentinel/pull/430,
+# which checks the built health UI in as ordinary files: before it they were
+# in Git LFS, and an install from a commit got placeholders in their place.
+inspect-sentinel = { git = "https://github.com/meridianlabs-ai/inspect_sentinel", rev = "9eb6bf16b0dd12642bbbc39a016148fa556b0935" }
+# the rule, from this repository's root
 meridian-guard = { path = ".." }
