@@ -17,7 +17,7 @@ the model and the agent at all four stages. See `src/meridian_guard/__init__.py`
 |---|---|
 | `src/meridian_guard/` | The rule. Its protocol is `meridian_guard/guard`, found through the package's `inspect_ai` entry point (`pyproject.toml`). |
 | `tests/` | The rule's tests. |
-| `sidecar/` | The sidecar image: `pyproject.toml` and `uv.lock` (inspect_sentinel at one release, everything locked by hash; the rule's test tools in a dev group the image leaves out) and `Dockerfile`, built from the repository's root. One image for both proxies. |
+| `sidecar/` | The sidecar image: `pyproject.toml` and `uv.lock` (inspect_sentinel at one commit of its repository, everything else locked by hash; the rule's test tools in a dev group the image leaves out) and `Dockerfile`, built from the repository's root. One image for both proxies. |
 | `deploy/envoy/` | Envoy in front of the model providers, with the sidecar. Clients send their own provider keys. `envoy.yaml` is written by `write_envoy_yaml.py` there. |
 | `deploy/litellm/` | LiteLLM in front of the model providers, with the sidecar, which LiteLLM's guardrail calls. LiteLLM holds the provider keys. |
 | `deploy/check.sh` | An end-to-end check of a running project, through its proxy. |
@@ -117,15 +117,17 @@ mark is taken out.
 
 These move together:
 
-1. `sidecar/pyproject.toml`: the `inspect-sentinel` version, then `uv lock` in
-   `sidecar/`.
+1. `sidecar/pyproject.toml`: the `inspect-sentinel` commit (`rev`, under
+   `[tool.uv.sources]`), then `uv lock` in `sidecar/`. It's a commit, not a
+   release, while no release has the server's health UI; the file says how to
+   go back to a release.
 2. `deploy/envoy/envoy.yaml`: written again with
    `uv run --locked --project sidecar python deploy/envoy/write_envoy_yaml.py`,
    never edited by hand. It's what inspect_sentinel's own
    `python -m inspect_sentinel.sidecar.envoy` writes, with an access log added;
    `tests/test_envoy_yaml.py` fails until it's written again.
-3. `deploy/litellm/compose.yaml`: the LiteLLM guardrail's commit, the
-   matching release's tag.
+3. `deploy/litellm/compose.yaml`: the LiteLLM guardrail's commit, the same
+   one.
 4. `deploy/*/sentinel.yaml`: any settings the release renames.
 5. `ci/test_proxy.py`: the expected failures the release fixes, which CI
    points out.

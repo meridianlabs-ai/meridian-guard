@@ -1059,8 +1059,8 @@ wheels = [
 
 [[package]]
 name = "inspect-sentinel"
-version = "0.5.1"
-source = { registry = "https://pypi.org/simple" }
+version = "0.5.2.dev16"
+source = { git = "https://github.com/meridianlabs-ai/inspect_sentinel?rev=9eb6bf16b0dd12642bbbc39a016148fa556b0935#9eb6bf16b0dd12642bbbc39a016148fa556b0935" }
 dependencies = [
     { name = "anyio" },
     { name = "click" },
@@ -1070,10 +1070,6 @@ dependencies = [
     { name = "jinja2" },
     { name = "pydantic" },
     { name = "typing-extensions" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/aa/9f/2702d4bd101144b719a9c5d95016bffe8696b030c5d48f6a5d690b661cdd/inspect_sentinel-0.5.1.tar.gz", hash = "sha256:e92117ecbff6d26550785a1f8abb5c1f4bf705ec9ab8e7951f5097cd9fb2e56d", size = 572491, upload-time = "2026-12-20T17:39:20.993Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/9f/bc/19d9d7330c5986ca67267cb7b645e71b8e1d45826464a3e19736d5ffb0d5/inspect_sentinel-0.5.1-py3-none-any.whl", hash = "sha256:3669a6ea9d0e353351703449e2bbfc327b7d3994f1030666daa166e5de39f57b", size = 571731, upload-time = "2026-12-20T17:39:19.238Z" },
 ]
 
 [package.optional-dependencies]
@@ -1509,7 +1505,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "inspect-sentinel", extras = ["anthropic", "envoy", "openai"], specifier = "==0.5.1" },
+    { name = "inspect-sentinel", extras = ["anthropic", "envoy", "openai"], git = "https://github.com/meridianlabs-ai/inspect_sentinel?rev=9eb6bf16b0dd12642bbbc39a016148fa556b0935" },
     { name = "meridian-guard", directory = "../" },
 ]
 

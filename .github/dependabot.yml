@@ -17,7 +17,7 @@ updates:
 
   # Bumps sidecar/uv.lock, which is what the sidecar image installs, so every
   # bump is a change to what the proxies run once a server moves to it.
-  # inspect-sentinel is pinned to one release in sidecar/pyproject.toml and
+  # inspect-sentinel is pinned to one commit in sidecar/pyproject.toml and
   # moves only by hand (with deploy/envoy/envoy.yaml and LiteLLM's guardrail).
   # The cooldown matches `exclude-newer` there; Inspect's packages and the
   # provider SDKs, which have 6 hours there, are left to uv.

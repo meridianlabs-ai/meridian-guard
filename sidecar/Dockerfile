@@ -8,6 +8,13 @@ FROM python:3.13.18-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf
 
 COPY --from=uv /uv /usr/local/bin/uv
 
+# git, for uv: uv.lock has inspect_sentinel from its repository at one commit
+# (sidecar/pyproject.toml), which uv fetches with it. Not git-lfs: nothing the
+# sidecar installs is in Git LFS.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git \
+ && rm -rf /var/lib/apt/lists/*
+
 # the image's own Python, and never one that uv downloads
 ENV UV_PYTHON_DOWNLOADS=never
 # where uv puts what it installs
