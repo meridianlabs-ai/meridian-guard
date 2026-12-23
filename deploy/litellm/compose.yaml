@@ -25,7 +25,7 @@ services:
          && apt-get install -y --no-install-recommends git \
          && rm -rf /var/lib/apt/lists/*
         RUN pip install --no-cache-dir --no-deps --target /guardrail \
-            "inspect-sentinel-litellm @ git+https://github.com/meridianlabs-ai/inspect_sentinel@9eb6bf16b0dd12642bbbc39a016148fa556b0935#subdirectory=src/proxies/litellm"
+            "inspect-sentinel-litellm @ git+https://github.com/meridianlabs-ai/inspect_sentinel@64f2f3844e5b1cfc2a8693969d6e5775e7e8c9ac#subdirectory=src/proxies/litellm"
 
         FROM ghcr.io/berriai/litellm:v1.105.0@sha256:60947db020b57e204823d3fbc8bb295c85be890d7c9adcc77fb4f5fc2fe410b2
         COPY --from=guardrail /guardrail/ /app/.venv/lib/python3.13/site-packages/
