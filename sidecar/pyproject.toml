@@ -45,10 +45,10 @@ openai = "6 hours"
 inspect-sentinel = false
 
 [tool.uv.sources]
-# main after https://github.com/meridianlabs-ai/inspect_sentinel/pull/454. The
+# main after https://github.com/meridianlabs-ai/inspect_sentinel/pull/455. The
 # health UI's built files are checked in as ordinary files there (since pull
 # 430): before that they were in Git LFS, and an install from a commit got
 # placeholders in their place.
-inspect-sentinel = { git = "https://github.com/meridianlabs-ai/inspect_sentinel", rev = "a019b9f9fa0422cf1c7de93e3bb8717e65496fbf" }
+inspect-sentinel = { git = "https://github.com/meridianlabs-ai/inspect_sentinel", rev = "ab9be22e600aa77f66adf946c030e7a2e4af7b76" }
 # the rule, from this repository's root
 meridian-guard = { path = ".." }
