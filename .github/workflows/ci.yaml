@@ -4,9 +4,6 @@ on:
   pull_request:
   push:
     branches: [main]
-  # For the branch of a pull request that a workflow opened, which GitHub
-  # doesn't start this for (.github/workflows/sentinel-pr.yml).
-  workflow_dispatch:
 
 permissions:
   contents: read

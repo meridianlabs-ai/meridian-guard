@@ -11,10 +11,19 @@ name: Sentinel PR
 # - `propose` can push, and runs nothing but the script on main. It takes the
 #   patch as data and checks it before it opens the pull request.
 #
-# Needs the repository setting "Allow GitHub Actions to create and approve
-# pull requests" (Settings, Actions, General). That setting also lets a
-# workflow's token approve a pull request, so main's rules shouldn't count on
-# an approval alone: require a code owner's.
+# `propose` opens the pull request as a GitHub App of this job's own, not with
+# the workflow's token. So the repository setting "Allow GitHub Actions to
+# create and approve pull requests" stays off, and no workflow's token can
+# approve a pull request; and CI starts for the pull request as for anyone's
+# (GitHub doesn't start it for one a workflow's token opens).
+#
+# Needs, once, from an organization owner:
+# - a GitHub App installed on this repository alone, with Contents and Pull
+#   requests read and write, and nothing else;
+# - an environment `sentinel-pr` that only `main` may use, holding the App's
+#   client ID (variable SENTINEL_PR_APP_CLIENT_ID) and private key (secret
+#   SENTINEL_PR_APP_PRIVATE_KEY). In an environment, a workflow on another
+#   branch can't read the key.
 
 on:
   schedule:
@@ -77,14 +86,24 @@ jobs:
     if: needs.change.outputs.changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Holds the App's key, and only main may use it.
+    environment: sentinel-pr
     permissions:
-      contents: write        # the branch build/inspect-sentinel
-      pull-requests: write   # its pull request
-      actions: write         # starting CI on the branch
+      contents: read # the workflow's own token only reads; the App's writes
     steps:
+      # A token for this repository alone, for an hour at most, with only
+      # what opening the pull request takes.
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: app
+        with:
+          client-id: ${{ vars.SENTINEL_PR_APP_CLIENT_ID }}
+          private-key: ${{ secrets.SENTINEL_PR_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The script pushes the pull request's branch with this job's token.
+          # The script pushes the pull request's branch with the App's token.
+          token: ${{ steps.app.outputs.token }}
           persist-credentials: true
           # All of history: with a shallow clone, main's own earlier commits
           # would pass for someone's commits on the branch.
@@ -95,6 +114,6 @@ jobs:
           path: ${{ runner.temp }}/sentinel-patch
       - name: Open or update the pull request
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
           PATCH: ${{ runner.temp }}/sentinel-patch/sentinel.patch
         run: python3 .github/scripts/sentinel_pr.py propose --patch "$PATCH"

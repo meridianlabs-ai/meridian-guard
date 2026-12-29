@@ -15,8 +15,9 @@ inspect_sentinel) and hands the result over as a patch.
 files a move changes, that the two it can check by itself differ from main
 only in the commit, and that the commit is in the history of inspect_sentinel's
 main. Then it rewrites the branch build/inspect-sentinel as main plus that one
-commit, opens the pull request or updates the open one, and starts CI on the
-branch (a pull request opened by a workflow doesn't start it).
+commit, and opens the pull request or updates the open one, with the token
+of a GitHub App of the workflow's own (GH_TOKEN, and the checkout's), so CI
+starts for it as for anyone's.
 
 README.md, "Moving to a newer inspect_sentinel", says what a move is. What a
 new inspect_sentinel needs beyond these four files (a renamed setting, an
@@ -48,7 +49,6 @@ GUARDRAIL = "deploy/litellm/compose.yaml"
 MOVED = [PYPROJECT, GUARDRAIL, "sidecar/uv.lock", "deploy/envoy/envoy.yaml"]
 
 BRANCH = "build/inspect-sentinel"
-CI_WORKFLOW = "ci.yaml"
 BOT_NAME = "github-actions[bot]"
 BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com"
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -262,8 +262,7 @@ def pr_body(old: str, new: str, comparison: dict[str, Any]) -> str:
         "",
         "Opened by `.github/workflows/sentinel-pr.yml`, which keeps this pull "
         "request on the head of inspect_sentinel's `main`. It rewrites the branch "
-        f"`{BRANCH}` each time, and starts CI on it by hand, since a pull request "
-        "a workflow opens doesn't. Once the branch has a commit by anyone else, "
+        f"`{BRANCH}` each time. Once the branch has a commit by anyone else, "
         "it leaves the branch and this description alone. Closing this doesn't "
         "decline the move: the next run opens it again.",
     ]
@@ -366,7 +365,6 @@ def propose(repo: Path, patch: Path, dry_run: bool) -> None:
         lease = f"--force-with-lease={BRANCH}:{seen}"
         run("git", "push", "--quiet", lease, "origin", BRANCH, cwd=repo)
         print(f"Pushed {BRANCH}: {new[:7]}")
-        run("gh", "workflow", "run", CI_WORKFLOW, "--ref", BRANCH, cwd=repo)
 
     with tempfile.NamedTemporaryFile("w", suffix=".md") as file:
         file.write(body)
@@ -379,9 +377,9 @@ def propose(repo: Path, patch: Path, dry_run: bool) -> None:
                 )  # fmt: skip
             except Stop as error:
                 raise Stop(
-                    f"{error}\nIf GitHub says Actions may not create pull requests: "
-                    'Settings, Actions, General, "Allow GitHub Actions to create '
-                    'and approve pull requests".'
+                    f"{error}\nThe token is the workflow's GitHub App's "
+                    "(.github/workflows/sentinel-pr.yml): is the App installed on "
+                    "this repository, with Pull requests read and write?"
                 ) from None
             print(f"Opened {out.strip()}")
         elif found[0]["title"] != title or not same_text(found[0]["body"], body):

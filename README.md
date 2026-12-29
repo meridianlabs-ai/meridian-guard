@@ -158,8 +158,9 @@ and hands the result over as a patch. The second can push, and runs nothing:
 it checks that the patch changes only the files of steps 1 to 3, that
 `sidecar/pyproject.toml` and `deploy/litellm/compose.yaml` differ from `main`
 only in the commit, and that the commit is in the history of inspect_sentinel's
-`main`, then opens the pull request and starts CI on its branch (GitHub
-doesn't start CI for a pull request a workflow opens).
+`main`, then opens the pull request. It opens it as a GitHub App of its own,
+whose key is in an environment only `main` may use, so the repository setting
+that lets a workflow's token create and approve pull requests stays off.
 
 Dependabot keeps the rest of `sidecar/uv.lock` moving. The images
 (`sidecar/Dockerfile`, `deploy/*/compose.yaml`, `ci/compose.*.yaml`) are
