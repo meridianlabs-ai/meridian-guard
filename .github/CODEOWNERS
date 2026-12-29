@@ -1,17 +1,10 @@
-# Who has to approve a change to what a server builds or runs, and to the
-# workflows. main's ruleset asks for a code owner's review. Each owner needs
-# write access to this repository, or their name here counts for nothing.
+# Who has to approve a change to the workflows. main's ruleset asks for a
+# code owner's review. Each owner needs write access to this repository, or
+# their name here counts for nothing.
 #
-# As narrow as that: tests, the CI helpers, the README and the rest take any
-# reviewer.
+# As narrow as that: everything else, the rule and the sidecar included,
+# takes any reviewer with write access.
 
-# What a server builds or runs.
-/src/                @dragonstyle @softwarenerd @epatey
-/sidecar/            @dragonstyle @softwarenerd @epatey
-/deploy/             @dragonstyle @softwarenerd @epatey
-/pyproject.toml      @dragonstyle @softwarenerd @epatey
-
-# The workflows, the scripts they run, and this file.
 /.github/workflows/  @dragonstyle @softwarenerd @epatey
 /.github/scripts/    @dragonstyle @softwarenerd @epatey
 /.github/CODEOWNERS  @dragonstyle @softwarenerd @epatey
