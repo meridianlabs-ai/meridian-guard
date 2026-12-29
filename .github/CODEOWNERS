@@ -1,0 +1,14 @@
+# Who has to approve a change to what a server builds or runs, and to the
+# checks and workflows a change has to pass. main's ruleset asks for a code
+# owner's review. Each owner needs write access to this repository, or their
+# name here counts for nothing.
+#
+# Not a catch-all: the README, the license and the like take any reviewer.
+
+/src/           @dragonstyle @softwarenerd @epatey
+/sidecar/       @dragonstyle @softwarenerd @epatey
+/deploy/        @dragonstyle @softwarenerd @epatey
+/pyproject.toml @dragonstyle @softwarenerd @epatey
+/ci/            @dragonstyle @softwarenerd @epatey
+/tests/         @dragonstyle @softwarenerd @epatey
+/.github/       @dragonstyle @softwarenerd @epatey
