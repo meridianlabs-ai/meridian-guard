@@ -10,12 +10,12 @@
 #
 # inspect_sentinel is installed from its repository at one commit
 # ([tool.uv.sources] below), not from a release: the commit has the server's
-# health UI, which no release has yet. To move to another commit, change `rev`
-# there, run `uv lock` in this folder, and commit uv.lock.
-# deploy/envoy/envoy.yaml and the LiteLLM guardrail
-# (deploy/litellm/compose.yaml) move with it. Once a release has what the
-# proxies need, go back to one: `inspect-sentinel[...]==<version>` below, and
-# no source.
+# health UI, which no release has yet. A pull request moves `rev` there to the
+# head of inspect_sentinel's main, with uv.lock, deploy/envoy/envoy.yaml and
+# the LiteLLM guardrail (deploy/litellm/compose.yaml), which move with it
+# (.github/workflows/sentinel-pr.yml; README.md, "Moving to a newer
+# inspect_sentinel"). Once a release has what the proxies need, go back to
+# one: `inspect-sentinel[...]==<version>` below, and no source.
 [project]
 name = "meridian-guard-sidecar"
 version = "0"
@@ -45,10 +45,9 @@ openai = "6 hours"
 inspect-sentinel = false
 
 [tool.uv.sources]
-# main after https://github.com/meridianlabs-ai/inspect_sentinel/pull/461. The
-# health UI's built files are checked in as ordinary files there (since pull
-# 430): before that they were in Git LFS, and an install from a commit got
-# placeholders in their place.
+# A commit of inspect_sentinel's main. The health UI's built files are checked
+# in as ordinary files there (since pull 430): before that they were in Git
+# LFS, and an install from a commit got placeholders in their place.
 inspect-sentinel = { git = "https://github.com/meridianlabs-ai/inspect_sentinel", rev = "3c9f0ae0b5f3ad3b6566e5c263f090d6be32fd0e" }
 # the rule, from this repository's root
 meridian-guard = { path = ".." }

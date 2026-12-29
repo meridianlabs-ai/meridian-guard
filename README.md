@@ -115,6 +115,26 @@ mark is taken out.
 
 ## Moving to a newer inspect_sentinel
 
+A pull request does the first three steps below by itself. Every day
+`.github/workflows/sentinel-pr.yml` looks at the head of inspect_sentinel's
+`main`, and when the sidecar isn't on it, opens "build: the sidecar on
+inspect_sentinel at a commit of main (...)" from the branch
+`build/inspect-sentinel`. There is only ever one: while it's open, a newer
+commit rewrites it. Its description lists the inspect_sentinel commits it
+brings and says when the record log's description changed. To get it at
+once, or for a commit of `main` other than its head:
+
+```sh
+gh workflow run sentinel-pr.yml              # the head of inspect_sentinel's main
+gh workflow run sentinel-pr.yml -f rev=<full SHA>
+```
+
+Steps 4 and 5 are yours, when CI on the pull request asks for them: push them
+to the branch. From then on the workflow leaves the branch and the
+description alone, and says so in its run; to hand the branch back, delete it.
+Review and merge it as any other pull request. Nothing moves a proxy until a
+server is moved to the merged commit.
+
 These move together:
 
 1. `sidecar/pyproject.toml`: the `inspect-sentinel` commit (`rev`, under
@@ -131,6 +151,15 @@ These move together:
 4. `deploy/*/sentinel.yaml`: any settings the release renames.
 5. `ci/test_proxy.py`: the expected failures the release fixes, which CI
    points out.
+
+The workflow has two jobs, because writing `envoy.yaml` runs the new
+inspect_sentinel. The first makes the move with a token that can only read
+and hands the result over as a patch. The second can push, and runs nothing:
+it checks that the patch changes only the files of steps 1 to 3, that
+`sidecar/pyproject.toml` and `deploy/litellm/compose.yaml` differ from `main`
+only in the commit, and that the commit is in the history of inspect_sentinel's
+`main`, then opens the pull request and starts CI on its branch (GitHub
+doesn't start CI for a pull request a workflow opens).
 
 Dependabot keeps the rest of `sidecar/uv.lock` moving. The images
 (`sidecar/Dockerfile`, `deploy/*/compose.yaml`, `ci/compose.*.yaml`) are

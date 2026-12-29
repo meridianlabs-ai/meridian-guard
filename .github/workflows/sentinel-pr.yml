@@ -1,0 +1,98 @@
+name: Sentinel PR
+
+# Keeps one pull request open, from build/inspect-sentinel, that moves the
+# sidecar to the head of inspect_sentinel's main (README.md, "Moving to a
+# newer inspect_sentinel"; .github/scripts/sentinel_pr.py). A person reviews
+# and merges it, as any other.
+#
+# Two jobs, because writing envoy.yaml runs the new inspect_sentinel:
+# - `change` makes the move with a token that can only read, and hands the
+#   result over as a patch;
+# - `propose` can push, and runs nothing but the script on main. It takes the
+#   patch as data and checks it before it opens the pull request.
+#
+# Needs the repository setting "Allow GitHub Actions to create and approve
+# pull requests" (Settings, Actions, General).
+
+on:
+  schedule:
+    # Daily, off the hour (GitHub delays runs scheduled on it).
+    - cron: "43 6 * * *"
+  workflow_dispatch:
+    inputs:
+      rev:
+        description: "An inspect_sentinel commit on its main (full SHA). Empty: the head of main."
+        required: false
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: sentinel-pr
+  cancel-in-progress: false
+
+jobs:
+  change:
+    # A schedule always runs main; this keeps a run started by hand on main too.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.move.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          # No cache is restored or saved in a job that runs code this
+          # repository doesn't review.
+          enable-cache: false
+      - name: Move the commit
+        id: move
+        env:
+          REV: ${{ inputs.rev }}
+        run: python3 .github/scripts/sentinel_pr.py move ${REV:+--rev "$REV"}
+      - name: Lock, and write envoy.yaml again
+        if: steps.move.outputs.changed == 'true'
+        run: |
+          (cd sidecar && uv lock)
+          uv sync --locked --project sidecar
+          uv run --locked --project sidecar python deploy/envoy/write_envoy_yaml.py
+          git diff --binary > "$RUNNER_TEMP/sentinel.patch"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.move.outputs.changed == 'true'
+        with:
+          name: sentinel-patch
+          path: ${{ runner.temp }}/sentinel.patch
+          if-no-files-found: error
+          retention-days: 1
+
+  propose:
+    needs: change
+    if: needs.change.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write        # the branch build/inspect-sentinel
+      pull-requests: write   # its pull request
+      actions: write         # starting CI on the branch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The script pushes the pull request's branch with this job's token.
+          persist-credentials: true
+          # All of history: with a shallow clone, main's own earlier commits
+          # would pass for someone's commits on the branch.
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sentinel-patch
+          path: ${{ runner.temp }}/sentinel-patch
+      - name: Open or update the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PATCH: ${{ runner.temp }}/sentinel-patch/sentinel.patch
+        run: python3 .github/scripts/sentinel_pr.py propose --patch "$PATCH"
