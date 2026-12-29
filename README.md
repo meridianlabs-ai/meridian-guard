@@ -115,7 +115,7 @@ mark is taken out.
 
 ## Moving to a newer inspect_sentinel
 
-A pull request does the first three steps below by itself. Every day
+A pull request does the first three steps below by itself. Every hour
 `.github/workflows/sentinel-pr.yml` looks at the head of inspect_sentinel's
 `main`, and when the sidecar isn't on it, opens "build: the sidecar on
 inspect_sentinel at a commit of main (...)" from the branch

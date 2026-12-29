@@ -18,8 +18,8 @@ name: Sentinel PR
 
 on:
   schedule:
-    # Daily, off the hour (GitHub delays runs scheduled on it).
-    - cron: "43 6 * * *"
+    # Hourly, off the hour (GitHub delays runs scheduled on it).
+    - cron: "43 * * * *"
   workflow_dispatch:
     inputs:
       rev:
