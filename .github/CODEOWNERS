@@ -1,0 +1,10 @@
+# Who has to approve a change to the workflows. main's ruleset asks for a
+# code owner's review. Each owner needs write access to this repository, or
+# their name here counts for nothing.
+#
+# As narrow as that: everything else, the rule and the sidecar included,
+# takes any reviewer with write access.
+
+/.github/workflows/  @dragonstyle @softwarenerd @epatey
+/.github/scripts/    @dragonstyle @softwarenerd @epatey
+/.github/CODEOWNERS  @dragonstyle @softwarenerd @epatey
