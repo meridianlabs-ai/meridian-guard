@@ -67,7 +67,14 @@ def patch_of(repo: Path, tmp_path: Path) -> Path:
     """The working tree's changes as a patch, and the tree put back."""
     git(repo, "add", "-A")
     patch = tmp_path / "sentinel.patch"
-    patch.write_text(git(repo, "diff", "--binary", "--cached"))
+    # As bytes: read as text, a patch loses its carriage returns.
+    diff = subprocess.run(
+        ["git", "diff", "--binary", "--cached"],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+    )
+    patch.write_bytes(diff.stdout)
     git(repo, "reset", "-q", "--hard")
     return patch
 
@@ -141,6 +148,37 @@ def test_a_patch_that_changes_more_than_the_commit_is_refused(
         cli.apply_patch(repo, patch_of(repo, tmp_path))
 
 
+def test_a_mode_change_the_patch_only_half_says_is_refused(
+    repo: Path, tmp_path: Path
+) -> None:
+    # `new mode` with no `old mode` line: git's summary of the patch says
+    # nothing, and applying it still makes the file executable.
+    cli.move(repo, NEW)
+    (repo / "sidecar/uv.lock").write_text(f"rev = {NEW}\n")
+    patch = patch_of(repo, tmp_path)
+    header = "diff --git a/sidecar/uv.lock b/sidecar/uv.lock\n"
+    text = patch.read_text()
+    assert header in text
+    patch.write_text(text.replace(header, header + "new mode 100755\n"))
+    with pytest.raises(cli.Stop, match="more than edit"):
+        cli.apply_patch(repo, patch)
+
+
+def test_a_patch_that_changes_line_ends_is_refused(repo: Path, tmp_path: Path) -> None:
+    cli.move(repo, NEW)
+    file = repo / cli.GUARDRAIL
+    file.write_bytes(file.read_bytes().replace(b"\n", b"\r\n"))
+    with pytest.raises(cli.Stop, match="more than the commit"):
+        cli.apply_patch(repo, patch_of(repo, tmp_path))
+
+
+def test_a_patch_that_empties_a_file_is_refused(repo: Path, tmp_path: Path) -> None:
+    cli.move(repo, NEW)
+    (repo / "deploy/envoy/envoy.yaml").write_text("")
+    with pytest.raises(cli.Stop, match="empties deploy/envoy/envoy.yaml"):
+        cli.apply_patch(repo, patch_of(repo, tmp_path))
+
+
 def test_a_patch_that_moves_nothing_is_refused(repo: Path, tmp_path: Path) -> None:
     (repo / "sidecar/uv.lock").write_text("rev = something\n")
     with pytest.raises(cli.Stop, match="doesn't change sidecar/pyproject.toml"):
@@ -162,8 +200,12 @@ def comparison(files: list[str]) -> dict[str, Any]:
 
 def test_the_description_makes_commit_titles_plain() -> None:
     body = cli.pr_body(OLD, NEW, comparison([]))
-    assert "@someone" not in body and "<b>" not in body
-    assert f"{cli.SENTINEL_WEB}/pull/464" in body
+    # A code span, where GitHub reads no mention, HTML or link, and the pull
+    # request linked beside it.
+    assert (
+        f"- [`{NEW[:7]}`]({cli.SENTINEL_WEB}/commit/{NEW}) "
+        f"`fix: thanks @someone <b> (#464)` [#464]({cli.SENTINEL_WEB}/pull/464)\n"
+    ) in body
     assert "(1 commit on)" in body
     assert "record log" not in body
 

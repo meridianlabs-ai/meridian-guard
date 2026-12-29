@@ -76,7 +76,11 @@ def gh_json(path: str) -> Any:
 
 def pinned(pyproject: str) -> str:
     """The inspect_sentinel commit sidecar/pyproject.toml names."""
-    source = tomllib.loads(pyproject).get("tool", {}).get("uv", {}).get("sources", {})
+    try:
+        data = tomllib.loads(pyproject)
+    except tomllib.TOMLDecodeError as error:
+        raise Stop(f"{PYPROJECT} isn't TOML: {error}") from None
+    source = data.get("tool", {}).get("uv", {}).get("sources", {})
     rev = source.get("inspect-sentinel", {}).get("rev")
     if not isinstance(rev, str) or not SHA.fullmatch(rev):
         raise Stop(
@@ -118,7 +122,10 @@ def move(root: Path, rev: str | None) -> bool:
 def check_patch(repo: Path, patch: Path) -> None:
     """Refuse a patch that does more than change the files a move changes."""
     numstat = run("git", "apply", "--numstat", "-z", str(patch), cwd=repo)
-    paths = [entry.split("\t", 2)[2] for entry in numstat.split("\0") if entry]
+    entries = [entry.split("\t", 2) for entry in numstat.split("\0") if entry]
+    if any(added == "-" for added, _, _ in entries):
+        raise Stop("the patch holds a binary change: a move's files are text")
+    paths = [path for _, _, path in entries]
     extra = sorted(set(paths) - set(MOVED))
     if extra:
         raise Stop(f"the patch changes files a move doesn't: {extra}")
@@ -130,19 +137,49 @@ def check_patch(repo: Path, patch: Path) -> None:
         raise Stop(f"the patch does more than edit files:\n{summary}")
 
 
+def check_staged(repo: Path) -> None:
+    """What the patch staged, read from the index and not from the patch's own
+    words: ordinary files of a move, edited, and still ordinary files."""
+    raw = run(
+        "git",
+        "diff",
+        "--cached",
+        "--raw",
+        "-z",
+        "--no-renames",
+        "origin/main",
+        cwd=repo,
+    )
+    fields = raw.split("\0")[:-1]
+    for meta, path in zip(fields[::2], fields[1::2], strict=True):
+        old_mode, new_mode, _, _, status = meta.lstrip(":").split(" ")
+        if (old_mode, new_mode, status) != (
+            "100644",
+            "100644",
+            "M",
+        ) or path not in MOVED:
+            raise Stop(f"the patch does more than edit a move's files: {meta} {path}")
+    for path in MOVED:
+        if not (repo / path).read_bytes().strip():
+            raise Stop(f"the patch empties {path}")
+
+
 def apply_patch(repo: Path, patch: Path) -> tuple[str, str]:
     """Apply the patch to origin/main's files. The old and the new commit."""
     run("git", "checkout", "--quiet", "-B", BRANCH, "origin/main", cwd=repo)
-    before = {p: run("git", "show", f"origin/main:{p}", cwd=repo) for p in MOVED}
-    old = pinned(before[PYPROJECT])
+    before = {p: (repo / p).read_bytes() for p in (PYPROJECT, GUARDRAIL)}
+    old = pinned(before[PYPROJECT].decode())
     check_patch(repo, patch)
     run("git", "apply", "--index", str(patch), cwd=repo)
+    check_staged(repo)
     new = pinned((repo / PYPROJECT).read_text())
     if new == old:
         raise Stop("the patch doesn't move the sidecar")
-    # These two are ours to check: main's, with the one commit changed.
+    # These two are ours to check, byte for byte: main's, with the one commit
+    # changed.
     for path in (PYPROJECT, GUARDRAIL):
-        if (repo / path).read_text() != moved(before[path], old, new, path):
+        wanted = moved(before[path].decode(), old, new, path).encode()
+        if (repo / path).read_bytes() != wanted:
             raise Stop(f"{path}: the patch changes more than the commit")
     return old, new
 
@@ -151,20 +188,23 @@ def apply_patch(repo: Path, patch: Path) -> tuple[str, str]:
 # The pull request
 
 
-def plain(text: str, limit: int = 140) -> str:
-    """Someone else's text, safe in a pull request's Markdown: one line, no
-    mentions, no HTML, no links of its own."""
-    text = " ".join(text.split())
-    if len(text) > limit:
-        text = text[: limit - 1] + "…"
-    for char, safe in (("&", "&amp;"), ("<", "&lt;"), (">", "&gt;"), ("@", "&#64;")):
-        text = text.replace(char, safe)
-    return re.sub(r"([\[\]`*_|~\\])", r"\\\1", text)
+def code(text: str, limit: int = 140) -> str:
+    """Someone else's text as a code span, where GitHub reads no Markdown,
+    mentions, links or HTML: a commit's title."""
+    text = " ".join(text.split()).replace("`", "'")
+    return f"`{text[: limit - 1] + '…' if len(text) > limit else text}`"
 
 
-def with_pull_links(text: str) -> str:
-    """`#12` as a link to inspect_sentinel's pull request 12."""
-    return re.sub(r"(?<![\w/])#(\d+)\b", rf"{SENTINEL_WEB}/pull/\1", text)
+def pull_links(title: str) -> str:
+    """Links to the inspect_sentinel pull requests a title names as `#12`:
+    inside the code span they aren't links, and bare they'd be this
+    repository's."""
+    numbers = dict.fromkeys(re.findall(r"(?<![\w/&])#(\d{1,6})\b", title))
+    return "".join(f" [#{n}]({SENTINEL_WEB}/pull/{n})" for n in numbers)
+
+
+def title_of(commit: dict[str, Any]) -> str:
+    return str(commit["commit"]["message"]).split("\n", 1)[0]
 
 
 def pr_title(new: str) -> str:
@@ -186,7 +226,7 @@ def pr_body(old: str, new: str, comparison: dict[str, Any]) -> str:
     ]
     listed = [
         f"- [`{c['sha'][:7]}`]({SENTINEL_WEB}/commit/{c['sha']}) "
-        + with_pull_links(plain(c["commit"]["message"].split("\n", 1)[0]))
+        f"{code(title_of(c))}{pull_links(title_of(c))}"
         for c in reversed(commits)
     ]
     extra = len(listed) - LIST_LIMIT
@@ -224,7 +264,8 @@ def pr_body(old: str, new: str, comparison: dict[str, Any]) -> str:
         "request on the head of inspect_sentinel's `main`. It rewrites the branch "
         f"`{BRANCH}` each time, and starts CI on it by hand, since a pull request "
         "a workflow opens doesn't. Once the branch has a commit by anyone else, "
-        "it leaves the branch and this description alone.",
+        "it leaves the branch and this description alone. Closing this doesn't "
+        "decline the move: the next run opens it again.",
     ]
     return "\n".join(lines) + "\n"
 
@@ -275,7 +316,26 @@ def propose(repo: Path, patch: Path, dry_run: bool) -> None:
         return
 
     existed = branch_exists(repo)
-    if existed:
+    found = json.loads(
+        run(
+            "gh",
+            "pr",
+            "list",
+            "--head",
+            BRANCH,
+            "--base",
+            "main",
+            "--state",
+            "open",
+            "--json",
+            "number,title,body",
+            cwd=repo,
+        )  # fmt: skip
+    )
+    # Someone's commit on the branch of the open pull request is theirs to
+    # keep. With no pull request open, the branch is a leftover (its pull
+    # request was closed or merged), and is written over.
+    if existed and found:
         emails = run(
             "git", "log", "--format=%ae", f"origin/main..origin/{BRANCH}", cwd=repo
         )
@@ -308,22 +368,6 @@ def propose(repo: Path, patch: Path, dry_run: bool) -> None:
         print(f"Pushed {BRANCH}: {new[:7]}")
         run("gh", "workflow", "run", CI_WORKFLOW, "--ref", BRANCH, cwd=repo)
 
-    found = json.loads(
-        run(
-            "gh",
-            "pr",
-            "list",
-            "--head",
-            BRANCH,
-            "--base",
-            "main",
-            "--state",
-            "open",
-            "--json",
-            "number,title,body",
-            cwd=repo,
-        )  # fmt: skip
-    )
     with tempfile.NamedTemporaryFile("w", suffix=".md") as file:
         file.write(body)
         file.flush()

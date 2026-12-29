@@ -12,7 +12,9 @@ name: Sentinel PR
 #   patch as data and checks it before it opens the pull request.
 #
 # Needs the repository setting "Allow GitHub Actions to create and approve
-# pull requests" (Settings, Actions, General).
+# pull requests" (Settings, Actions, General). That setting also lets a
+# workflow's token approve a pull request, so main's rules shouldn't count on
+# an approval alone: require a code owner's.
 
 on:
   schedule:
