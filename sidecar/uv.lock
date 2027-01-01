@@ -1066,8 +1066,8 @@ wheels = [
 
 [[package]]
 name = "inspect-sentinel"
-version = "0.5.3"
-source = { git = "https://github.com/meridianlabs-ai/inspect_sentinel?rev=fbcc3bd47140cfa171ad2c33dd2595aeecc2e43b#fbcc3bd47140cfa171ad2c33dd2595aeecc2e43b" }
+version = "0.5.4.dev1"
+source = { git = "https://github.com/meridianlabs-ai/inspect_sentinel?rev=3386a6d7214946854596683bf4293462dd544313#3386a6d7214946854596683bf4293462dd544313" }
 dependencies = [
     { name = "anyio" },
     { name = "click" },
@@ -1524,7 +1524,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "inspect-sentinel", extras = ["anthropic", "envoy", "openai"], git = "https://github.com/meridianlabs-ai/inspect_sentinel?rev=fbcc3bd47140cfa171ad2c33dd2595aeecc2e43b" },
+    { name = "inspect-sentinel", extras = ["anthropic", "envoy", "openai"], git = "https://github.com/meridianlabs-ai/inspect_sentinel?rev=3386a6d7214946854596683bf4293462dd544313" },
     { name = "meridian-guard", directory = "../" },
 ]
 

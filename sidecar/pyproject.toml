@@ -48,6 +48,6 @@ inspect-sentinel = false
 # A commit of inspect_sentinel's main. The health UI's built files are checked
 # in as ordinary files there (since pull 430): before that they were in Git
 # LFS, and an install from a commit got placeholders in their place.
-inspect-sentinel = { git = "https://github.com/meridianlabs-ai/inspect_sentinel", rev = "fbcc3bd47140cfa171ad2c33dd2595aeecc2e43b" }
+inspect-sentinel = { git = "https://github.com/meridianlabs-ai/inspect_sentinel", rev = "3386a6d7214946854596683bf4293462dd544313" }
 # the rule, from this repository's root
 meridian-guard = { path = ".." }
