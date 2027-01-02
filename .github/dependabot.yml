@@ -35,6 +35,7 @@ updates:
       default-days: 7
       exclude:
         - "anthropic"
+        - "google-genai"
         - "inspect-ai"
         - "inspect-scout"
         - "openai"

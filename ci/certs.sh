@@ -1,7 +1,8 @@
 #!/bin/bash
-# Makes a CA for one CI run and a certificate from it for api.anthropic.com and
-# api.openai.com, which the stand-in provider (ci/provider.py) serves with, in
-# ci/.certs/. The proxies are told to trust only that CA (ci/compose.*.yaml).
+# Makes a CA for one CI run and a certificate from it for api.anthropic.com,
+# api.openai.com, chatgpt.com and generativelanguage.googleapis.com, which the
+# stand-in provider (ci/provider.py) serves with, in ci/.certs/. The proxies
+# are told to trust only that CA (ci/compose.*.yaml).
 # Nothing here is kept: each run makes its own, and none is committed.
 set -euo pipefail
 dir="$(cd "$(dirname "$0")" && pwd)/.certs"
@@ -16,7 +17,7 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=meridian-guard CI" 
 openssl req -newkey rsa:2048 -nodes -subj "/CN=api.anthropic.com" \
   -keyout provider.key -out provider.csr 2>/dev/null
 cat > ext.cnf <<'EXT'
-subjectAltName=DNS:api.anthropic.com,DNS:api.openai.com
+subjectAltName=DNS:api.anthropic.com,DNS:api.openai.com,DNS:chatgpt.com,DNS:generativelanguage.googleapis.com
 basicConstraints=critical,CA:FALSE
 keyUsage=critical,digitalSignature,keyEncipherment
 extendedKeyUsage=serverAuth

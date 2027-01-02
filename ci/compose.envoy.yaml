@@ -1,9 +1,11 @@
 # CI's changes to deploy/envoy/compose.yaml: the stand-in provider
-# (ci/provider.py) in place of Anthropic's and OpenAI's APIs. Merged over it:
+# (ci/provider.py) in place of Anthropic's, OpenAI's, ChatGPT's and Google's
+# APIs. Merged over it:
 #   docker compose -f deploy/envoy/compose.yaml -f ci/compose.envoy.yaml up
-# Envoy's envoy.yaml is unchanged. The stand-in answers to api.anthropic.com
-# and api.openai.com on the project's network, with a certificate for both
-# names from a CA made for the run (ci/certs.sh), and Envoy trusts that CA alone.
+# Envoy's envoy.yaml is unchanged. The stand-in answers to api.anthropic.com,
+# api.openai.com, chatgpt.com and generativelanguage.googleapis.com on the
+# project's network, with a certificate for those names from a CA made for the
+# run (ci/certs.sh), and Envoy trusts that CA alone.
 services:
   provider:
     # the sidecar's own Python (sidecar/Dockerfile), moved with it
@@ -19,7 +21,11 @@ services:
       retries: 15
     networks:
       default:
-        aliases: [api.anthropic.com, api.openai.com]
+        aliases:
+          - api.anthropic.com
+          - api.openai.com
+          - chatgpt.com
+          - generativelanguage.googleapis.com
 
   envoy:
     depends_on:

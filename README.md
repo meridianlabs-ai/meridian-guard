@@ -89,15 +89,17 @@ the rule grows.
 
 `deploy/check.sh` can't check what the sentinel does with the model's replies:
 with no provider key, a request that gets past the sentinel gets an error from
-the provider, never a reply for the sentinel to judge. So CI also runs each project in front of a stand-in for Anthropic's
-and OpenAI's APIs (`ci/provider.py`). It answers with the replies a test asks
+the provider, never a reply for the sentinel to judge. So CI also runs each project in front of a stand-in for Anthropic's,
+OpenAI's, ChatGPT's and Google's APIs (`ci/provider.py`). It answers with the replies a test asks
 for: plain text, a reply holding a key, tool calls the rule lets through,
 changes or rejects, and a provider's error. Then `ci/test_proxy.py` talks to the
-proxy through the providers' own SDKs, in each API the proxies serve
-(Anthropic's Messages, OpenAI's Chat Completions and Responses), streamed and
-not, and checks what a client gets back, retries included.
+proxy through the providers' own SDKs, in each API the proxy serves
+(Anthropic's Messages, OpenAI's Chat Completions and Responses, plus Gemini and
+ChatGPT Codex on Envoy), streamed and not, and checks what a client gets back,
+retries included.
 
-The stand-in answers to `api.anthropic.com` and `api.openai.com` on the
+The stand-in answers to `api.anthropic.com` and `api.openai.com` (plus
+`chatgpt.com` and `generativelanguage.googleapis.com` for Envoy) on the
 project's network, with a certificate from a CA made for the run, which the
 proxy is told to trust instead of its usual CAs. So each project runs with
 its own configuration (`envoy.yaml`, `litellm.yaml`), unchanged.
