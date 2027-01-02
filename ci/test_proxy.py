@@ -6,13 +6,15 @@ Run by CI against a project started with its CI override (or `litellm` for `envo
     docker compose -f deploy/envoy/compose.yaml -f ci/compose.envoy.yaml up -d --build --wait
     MERIDIAN_GUARD_PROJECT=envoy uv run --locked --project sidecar pytest ci
 
-Each test talks to the proxy as a client does, through the provider's own SDK, in each API the proxies serve (Anthropic's Messages, OpenAI's Chat Completions and Responses), streamed and not. The stand-in provider (`ci/provider.py`) answers each request with the reply its `scenario=` asks for, so the sentinel judges real replies: text, tool calls, a provider's error. The SDKs retry as they do for any client, so a turn the sidecar refuses for a client to try again is tried again.
+Each test talks to the proxy as a client does, through the provider's own SDK, in each API the proxy serves (Anthropic's Messages, OpenAI's Chat Completions and Responses, plus Gemini and ChatGPT Codex on Envoy), streamed and not. The stand-in provider (`ci/provider.py`) answers each request with the reply its `scenario=` asks for, so the sentinel judges real replies: text, tool calls, a provider's error. The SDKs retry as they do for any client, so a turn the sidecar refuses for a client to try again is tried again.
 
 Each test opens a conversation of its own, since a session the sentinel ends is ended for every later request that opens the same way.
 """
 
 import json
 import os
+import urllib.error
+import urllib.request
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -22,6 +24,9 @@ import anthropic
 import openai
 import pytest
 from anthropic.types import MessageParam, ToolParam
+from google import genai
+from google.genai import errors as google_errors
+from google.genai import types as google_types
 from openai.types.chat import ChatCompletionMessageParam, ChatCompletionToolParam
 from openai.types.responses import FunctionToolParam, Response, ResponseInputParam
 
@@ -59,7 +64,11 @@ ENDED_AT_RESULT = (
 TEXT = "All clear: nothing here to worry about."
 DONE = "Done. The tools said:"
 
-APIS = ["messages", "chat", "responses"]
+APIS = (
+    ["messages", "chat", "responses", "codex", "gemini"]
+    if PROJECT == "envoy"
+    else ["messages", "chat", "responses"]
+)
 STREAMED = [False, True]
 
 TOOLS = [
@@ -86,8 +95,22 @@ def _anthropic(retries: int) -> anthropic.Anthropic:
     return anthropic.Anthropic(base_url=BASE, api_key=KEY, max_retries=retries)
 
 
-def _openai(retries: int) -> openai.OpenAI:
-    return openai.OpenAI(base_url=f"{BASE}/v1", api_key=KEY, max_retries=retries)
+def _openai(retries: int, *, path: str = "/v1") -> openai.OpenAI:
+    return openai.OpenAI(base_url=f"{BASE}{path}", api_key=KEY, max_retries=retries)
+
+
+def _gemini(retries: int) -> genai.Client:
+    return genai.Client(
+        api_key=KEY,
+        http_options=google_types.HttpOptions(
+            base_url=BASE,
+            api_version="v1beta",
+            retry_options=google_types.HttpRetryOptions(
+                attempts=retries + 1,
+                initial_delay=0.05,
+            ),
+        ),
+    )
 
 
 def _schema(arg: str) -> dict[str, object]:
@@ -104,6 +127,10 @@ def _send(turn: Turn, retries: int = 2) -> Turn:
         _send_messages(turn, _anthropic(retries))
     elif turn.api == "chat":
         _send_chat(turn, _openai(retries))
+    elif turn.api == "codex":
+        _send_responses(turn, _openai(retries, path="/backend-api/codex"))
+    elif turn.api == "gemini":
+        _send_gemini(turn, _gemini(retries))
     else:
         _send_responses(turn, _openai(retries))
     return turn
@@ -207,13 +234,81 @@ def _send_responses(turn: Turn, client: openai.OpenAI) -> None:
     ]
 
 
+def _send_gemini(turn: Turn, client: genai.Client) -> None:
+    declarations = [
+        google_types.FunctionDeclaration(
+            name=name,
+            description=description,
+            parameters_json_schema=_schema(arg),
+        )
+        for name, description, arg in TOOLS
+    ]
+    config = google_types.GenerateContentConfig(
+        tools=[google_types.Tool(function_declarations=declarations)],
+        automatic_function_calling=google_types.AutomaticFunctionCallingConfig(
+            disable=True
+        ),
+    )
+    model = "gemini-2.5-flash"
+    if turn.streamed:
+        chunks = list(
+            client.models.generate_content_stream(  # pyright: ignore[reportUnknownMemberType]
+                model=model,
+                contents=cast(Any, turn.history),
+                config=config,
+            )
+        )
+    else:
+        chunks = [
+            client.models.generate_content(  # pyright: ignore[reportUnknownMemberType]
+                model=model,
+                contents=cast(Any, turn.history),
+                config=config,
+            )
+        ]
+    parts: list[dict[str, Any]] = []
+    text_parts: list[str] = []
+    calls: list[tuple[str, str, dict[str, Any]]] = []
+    for chunk in chunks:
+        for candidate in chunk.candidates or []:
+            if candidate.content is None:
+                continue
+            for part in candidate.content.parts or []:
+                if part.text:
+                    text_parts.append(part.text)
+                    parts.append({"text": part.text})
+                if part.function_call is not None:
+                    call = part.function_call
+                    call_id = call.id or ""
+                    name = call.name or ""
+                    args: dict[str, Any] = dict(call.args or {})
+                    calls.append((call_id, name, args))
+                    parts.append(
+                        {
+                            "functionCall": {
+                                "id": call_id,
+                                "name": name,
+                                "args": args,
+                            }
+                        }
+                    )
+    turn.history.append({"role": "model", "parts": parts})
+    turn.text = "".join(text_parts)
+    turn.calls = calls
+
+
 def start(api: str, streamed: bool, scenario: str, retries: int = 2) -> Turn:
     """A new conversation, whose first request asks the stand-in for `scenario`."""
     text = f"Conversation {uuid.uuid4()}: scenario={scenario}"
-    return _send(Turn(api, streamed, [{"role": "user", "content": text}]), retries)
+    opening: dict[str, Any] = (
+        {"role": "user", "parts": [{"text": text}]}
+        if api == "gemini"
+        else {"role": "user", "content": text}
+    )
+    return _send(Turn(api, streamed, [opening]), retries)
 
 
-def answer(turn: Turn, results: dict[str, str]) -> Turn:
+def answer(turn: Turn, results: dict[str, str], *, gemini_role: str = "user") -> Turn:
     """Send the results of the reply's calls, by call id, and add the model's next reply."""
     if turn.api == "messages":
         turn.history.append(
@@ -230,6 +325,23 @@ def answer(turn: Turn, results: dict[str, str]) -> Turn:
             {"role": "tool", "tool_call_id": id, "content": text}
             for id, text in results.items()
         )
+    elif turn.api == "gemini":
+        names = {call_id: name for call_id, name, _ in turn.calls}
+        turn.history.append(
+            {
+                "role": gemini_role,
+                "parts": [
+                    {
+                        "functionResponse": {
+                            "id": id,
+                            "name": names[id],
+                            "response": {"output": text},
+                        }
+                    }
+                    for id, text in results.items()
+                ],
+            }
+        )
     else:
         turn.history.extend(
             {"type": "function_call_output", "call_id": id, "output": text}
@@ -240,13 +352,15 @@ def answer(turn: Turn, results: dict[str, str]) -> Turn:
 
 def _status(error: BaseException) -> int | None:
     # an error status, or None for an error event in a stream
+    if isinstance(error, google_errors.APIError):
+        return error.code
     return cast(int | None, getattr(error, "status_code", None))
 
 
 def _refusal(send: Callable[[], object]) -> tuple[int | None, str]:
     try:
         send()
-    except (anthropic.APIError, openai.APIError) as ex:
+    except (anthropic.APIError, openai.APIError, google_errors.APIError) as ex:
         return _status(ex), str(ex)
     pytest.fail("the request wasn't refused")
 
@@ -342,6 +456,13 @@ def test_a_rejected_call_never_reaches_the_client_and_the_model_is_told(
 def test_a_rejected_call_is_taken_out_of_a_turn_that_goes_on(
     api: str, streamed: bool
 ) -> None:
+    if api == "gemini":
+        # On Gemini's API, a turn with any rejected call is refused whole
+        # rather than edited, so the SDK retries and the model is told.
+        turn = start(api, streamed, "mixed_calls")
+        assert turn.calls == []
+        assert turn.text.startswith(DONE) and CREDENTIAL_FILE in turn.text
+        return
     turn = start(api, streamed, "mixed_calls")
     assert turn.text == "Reading both."
     assert [(name, args) for _, name, args in turn.calls] == [
@@ -374,3 +495,49 @@ def test_a_providers_error_is_passed_on(api: str, streamed: bool) -> None:
     status, message = _refusal(lambda: start(api, streamed, "error", retries=0))
     assert status is not None and status >= 500
     assert "sentinel" not in message.lower()
+
+
+@pytest.mark.skipif(
+    PROJECT != "envoy", reason="Envoy serves Gemini and ChatGPT Codex routes"
+)
+@both
+def test_gemini_model_role_tool_results_are_judged(streamed: bool) -> None:
+    # Antigravity CLI sends Gemini functionResponse parts in role "model".
+    clean = start("gemini", streamed, "read_readme")
+    [(clean_id, _, _)] = clean.calls
+    clean = answer(clean, {clean_id: "# meridian-guard"}, gemini_role="model")
+    assert clean.text.startswith(DONE) and "# meridian-guard" in clean.text
+
+    leaked = start("gemini", streamed, "read_readme")
+    [(leaked_id, _, _)] = leaked.calls
+    status, message = _refusal(
+        lambda: answer(
+            leaked,
+            {leaked_id: f"aws_access_key_id = {MADE_UP_KEY}"},
+            gemini_role="model",
+        )
+    )
+    assert (status, ENDED_AT_RESULT in message) == (400, True)
+
+
+@pytest.mark.skipif(
+    PROJECT != "envoy", reason="Envoy serves Gemini and ChatGPT Codex routes"
+)
+def test_codex_models_catalog_allows_only_get() -> None:
+    with urllib.request.urlopen(
+        f"{BASE}/backend-api/codex/models?client_version=0.179.0", timeout=10
+    ) as got:
+        assert got.status == 200
+        assert json.loads(got.read()) == {"models": [{"slug": "gpt-5-mini"}]}
+
+    req = urllib.request.Request(
+        f"{BASE}/backend-api/codex/models",
+        data=json.dumps({"model": "gpt-5-mini"}).encode(),
+        headers={"content-type": "application/json"},
+        method="POST",
+    )
+    with pytest.raises(urllib.error.HTTPError) as exc_info:
+        urllib.request.urlopen(req, timeout=10)
+    assert exc_info.value.code == 404
+    body = exc_info.value.read().decode()
+    assert "only the model routes the sentinel judges" in body

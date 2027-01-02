@@ -37,5 +37,5 @@ def test_the_access_log_has_the_exchange_and_no_credential() -> None:
     # a client could put a key in the query string
     assert fields["path"] == "%PATH(NQ)%"
     written = " ".join(fields.values()).lower()
-    for header in ("authorization", "x-api-key", "cookie"):
+    for header in ("authorization", "x-api-key", "x-goog-api-key", "cookie"):
         assert header not in written
